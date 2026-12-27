@@ -1,0 +1,361 @@
+import { useMemo, useState } from "react";
+import { Check, Copy, Eye, EyeOff, KeyRound, PlugZap, Trash2 } from "lucide-react";
+import type { AgentKey, ToolInfo } from "../types";
+import { api, relativeTime } from "../types";
+
+const SERVER_PATH = "C:/Users/Tathastu/Documents/AIMCP/dist/index.js";
+
+const CLIENTS = [
+  { id: "antigravity", name: "Antigravity", sub: "mcp_config.json", cat: "AI Apps", kind: "json", agent: "antigravity" },
+  { id: "gemini-chat", name: "Google Gemini", sub: "Chat / Gem / Instructions", cat: "AI Apps", kind: "gemini-chat", agent: "gemini" },
+  { id: "claude-code", name: "Claude Code", sub: "CLI · mcp add", cat: "CLI", kind: "cli", agent: "claude-code" },
+  { id: "claude-desktop", name: "Claude Desktop", sub: "claude_desktop_config.json", cat: "AI Apps", kind: "json", agent: "claude" },
+  { id: "gemini-cli", name: "Gemini CLI", sub: "~/.gemini/settings.json", cat: "CLI", kind: "json", agent: "gemini" },
+  { id: "cursor", name: "Cursor", sub: "~/.cursor/mcp.json", cat: "IDEs", kind: "json", agent: "cursor" },
+  { id: "windsurf", name: "Windsurf", sub: "mcp_config.json", cat: "IDEs", kind: "json", agent: "windsurf" },
+  { id: "vscode", name: "VS Code", sub: ".vscode/mcp.json", cat: "IDEs", kind: "vscode", agent: "vscode" },
+  { id: "rest", name: "REST / curl", sub: "Local HTTP API", cat: "API", kind: "rest", agent: "api" },
+];
+
+interface Props {
+  keys: AgentKey[];
+  tools: ToolInfo[];
+  onChanged: () => Promise<void>;
+  notify: (msg: string) => void;
+}
+
+export default function ConnectPage({ keys, tools, onChanged, notify }: Props) {
+  const [cat, setCat] = useState("All");
+  const [selectedClient, setSelectedClient] = useState("antigravity");
+  const [agentName, setAgentName] = useState("antigravity");
+  const [activeKey, setActiveKey] = useState("");
+  const [mintNote, setMintNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [revealed, setRevealed] = useState<Record<string, string>>({});
+  const [testState, setTestState] = useState<{ status: "idle" | "testing" | "ok" | "err"; text: string }>({
+    status: "idle",
+    text: "not tested",
+  });
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const visibleClients = useMemo(
+    () => (cat === "All" ? CLIENTS : CLIENTS.filter((c) => c.cat === cat)),
+    [cat]
+  );
+
+  const client = CLIENTS.find((c) => c.id === selectedClient) || CLIENTS[0];
+
+  const snippet = useMemo(() => {
+    const keyVal = activeKey || "amk_your_agent_key";
+    if (client.kind === "gemini-chat") {
+      return `Gemini Gem / Custom Instructions (AIMCP Memory)
+Agent: gemini
+Key: ${keyVal}
+Local API: http://localhost:3000/api
+
+Instructions:
+- When I share preferences, project decisions, or key facts, remind me or format them to save via AIMCP memory.
+- Tag saved items with source_agent: "gemini".
+- When summarizing a chat, structure it so it can be logged in AIMCP Conversations.
+
+Note: For automatic tool calls directly inside Gemini, use Gemini CLI (~/.gemini/settings.json) or Antigravity (mcp_config.json) with the same key above.`;
+    }
+    if (client.kind === "cli") {
+      return `claude mcp add aimcp-memory -e DEFAULT_AGENT_NAME=${client.agent} -e AIMCP_AGENT_KEY=${keyVal} -- node ${SERVER_PATH}`;
+    }
+    if (client.kind === "vscode") {
+      return JSON.stringify(
+        {
+          servers: {
+            "aimcp-memory": {
+              type: "stdio",
+              command: "node",
+              args: [SERVER_PATH],
+              env: { DEFAULT_AGENT_NAME: client.agent, AIMCP_AGENT_KEY: keyVal },
+            },
+          },
+        },
+        null,
+        2
+      );
+    }
+    if (client.kind === "rest") {
+      return `curl -X POST http://localhost:3000/api/recall \\\n  -H "Content-Type: application/json" \\\n  -H "X-AIMCP-Key: ${keyVal}" \\\n  -d '{"query":"project rules","depth":2}'`;
+    }
+    return JSON.stringify(
+      {
+        mcpServers: {
+          "aimcp-memory": {
+            command: "node",
+            args: [SERVER_PATH],
+            env: { DEFAULT_AGENT_NAME: client.agent, AIMCP_AGENT_KEY: keyVal },
+          },
+        },
+      },
+      null,
+      2
+    );
+  }, [client, activeKey]);
+
+  const promptText = `You are connected to my personal AIMCP memory server.\nTag saved memories with source_agent: "${client.agent}".\n\nWorkflow:\n1. Call memory_recall(query, depth=2) before answering project-specific questions.\n2. Save preferences, decisions, and key facts using memory_remember (decay_protected=true for permanent rules).\n3. Use convo_start and convo_log to store important conversations.`;
+
+  async function copyText(id: string, text: string, label: string) {
+    await navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    notify(`${label} copied`);
+    setTimeout(() => setCopiedId(null), 1600);
+  }
+
+  async function handleMint() {
+    try {
+      const created = await api<{ id: string; agent_name: string; api_key: string; key_preview: string }>("/api/keys", {
+        method: "POST",
+        body: JSON.stringify({ agent_name: agentName.trim() || client.agent, can_read: true, can_write: true }),
+      });
+      setActiveKey(created.api_key);
+      setRevealed((prev) => ({ ...prev, [created.id]: created.api_key }));
+      setMintNote({ ok: true, text: `Created key for ${created.agent_name} (${created.key_preview}). Snippet & prompt updated.` });
+      await onChanged();
+    } catch (err) {
+      setMintNote({ ok: false, text: err instanceof Error ? err.message : "Failed to create key" });
+    }
+  }
+
+  async function handleTest() {
+    setTestState({ status: "testing", text: "testing…" });
+    try {
+      const res = await api<{ db_latency_ms: number; key_status: string; agent_name: string | null; mcp_tools_count: number }>(
+        "/api/test-connection",
+        {
+          method: "POST",
+          body: JSON.stringify({ api_key: activeKey || undefined }),
+        }
+      );
+      const keyInfo =
+        res.key_status === "valid"
+          ? ` · key valid (${res.agent_name})`
+          : res.key_status === "invalid"
+          ? " · key invalid"
+          : "";
+      setTestState({
+        status: res.key_status === "invalid" ? "err" : "ok",
+        text: `Connected · ${res.db_latency_ms} ms · ${res.mcp_tools_count} tools${keyInfo}`,
+      });
+      await onChanged();
+    } catch (err) {
+      setTestState({ status: "err", text: err instanceof Error ? err.message : "Connection failed" });
+    }
+  }
+
+  async function handleToggleReveal(id: string) {
+    if (revealed[id]) {
+      const next = { ...revealed };
+      delete next[id];
+      setRevealed(next);
+      return;
+    }
+    const res = await api<{ api_key: string }>(`/api/keys/${encodeURIComponent(id)}/reveal`, { method: "POST" });
+    setRevealed((prev) => ({ ...prev, [id]: res.api_key }));
+  }
+
+  async function handleRevoke(id: string) {
+    if (!confirm("Revoke this agent key?")) return;
+    await api(`/api/keys/${encodeURIComponent(id)}`, { method: "DELETE" });
+    const next = { ...revealed };
+    delete next[id];
+    setRevealed(next);
+    await onChanged();
+    notify("Key revoked");
+  }
+
+  return (
+    <div className="page-stack">
+      <div className="card">
+        <div className="row-between wrap card-head">
+          <div>
+            <h3>Step 1 · Choose an AI Client</h3>
+            <p>Select the client you want to connect to your personal memory.</p>
+          </div>
+          <div className="chip-row">
+            {["All", "AI Apps", "CLI", "IDEs", "API"].map((c) => (
+              <button key={c} className={`chip ${cat === c ? "active" : ""}`} onClick={() => setCat(c)}>
+                {c}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="client-grid">
+          {visibleClients.map((c) => (
+            <button
+              key={c.id}
+              className={`client-card ${selectedClient === c.id ? "active" : ""}`}
+              onClick={() => {
+                setSelectedClient(c.id);
+                setAgentName(c.agent);
+              }}
+            >
+              <div className="client-title">{c.name}</div>
+              <div className="client-sub">{c.sub}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-head">
+          <h3>Step 2 · Create or Paste an Agent Key</h3>
+          <p>Issue a dedicated <code>amk_…</code> key per tool so you can manage or revoke access anytime.</p>
+        </div>
+        <div className="row wrap">
+          <input
+            className="input"
+            style={{ width: 200 }}
+            placeholder="Agent name"
+            value={agentName}
+            onChange={(e) => setAgentName(e.target.value)}
+          />
+          <button className="btn btn-primary" onClick={handleMint}>
+            <KeyRound size={15} /> Generate Key
+          </button>
+          <input
+            className="input flex-1"
+            placeholder="or paste an existing amk_… key"
+            value={activeKey}
+            onChange={(e) => setActiveKey(e.target.value)}
+          />
+        </div>
+        {mintNote && <div className={`callout mt-12 ${mintNote.ok ? "" : "err"}`}>{mintNote.text}</div>}
+      </div>
+
+      <div className="card">
+        <div className="row-between card-head">
+          <div>
+            <h3>Step 3 · Setup Snippet for {client.name}</h3>
+            <p>Target: <code>{client.sub}</code> · exposes all {tools.length} tools.</p>
+          </div>
+          <button className="btn btn-secondary btn-sm" onClick={() => copyText("snippet", snippet, "Snippet")}>
+            {copiedId === "snippet" ? <Check size={14} /> : <Copy size={14} />} Copy
+          </button>
+        </div>
+        <pre className="code-box">{snippet}</pre>
+      </div>
+
+      <div className="card">
+        <div className="card-head">
+          <h3>Step 4 · Test Live Connection</h3>
+          <p>Checks cloud storage latency, tool readiness, and validates your active key.</p>
+        </div>
+        <div className="row wrap">
+          <button className="btn btn-teal" onClick={handleTest} disabled={testState.status === "testing"}>
+            <PlugZap size={15} /> Test Connection
+          </button>
+          <span className={`status-badge ${testState.status === "ok" ? "ok" : testState.status === "err" ? "err" : ""}`}>
+            {testState.text}
+          </span>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="row-between card-head">
+          <div>
+            <h3>Step 5 · Agent Instructions</h3>
+            <p>Optional instructions to paste into your client's custom rules.</p>
+          </div>
+          {activeKey && (
+            <button className="btn btn-secondary btn-sm" onClick={() => copyText("prompt", promptText, "Prompt")}>
+              {copiedId === "prompt" ? <Check size={14} /> : <Copy size={14} />} Copy Prompt
+            </button>
+          )}
+        </div>
+        {!activeKey ? (
+          <div className="locked-box">Generate or paste an <code>amk_…</code> key in Step 2 to unlock your prompt.</div>
+        ) : (
+          <pre className="code-box">{promptText}</pre>
+        )}
+      </div>
+
+      <div className="card">
+        <div className="card-head">
+          <h3>Active Agent Keys</h3>
+          <p>Manage keys connected to your personal memory hub.</p>
+        </div>
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Agent</th>
+                <th>Key</th>
+                <th>Last Used</th>
+                <th className="text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {keys.length === 0 ? (
+                <tr>
+                  <td colSpan={4} style={{ color: "var(--muted)", textAlign: "center", padding: 18 }}>
+                    No keys yet. Create one in Step 2 above.
+                  </td>
+                </tr>
+              ) : (
+                keys.map((k) => (
+                  <tr key={k.id}>
+                    <td><strong>{k.agent_name}</strong></td>
+                    <td><code>{revealed[k.id] || k.key_preview}</code></td>
+                    <td style={{ color: "var(--muted)" }}>{relativeTime(k.last_used_at)}</td>
+                    <td className="text-right">
+                      <div className="row" style={{ justifyContent: "flex-end" }}>
+                        <button className="btn btn-secondary btn-sm" onClick={() => handleToggleReveal(k.id)}>
+                          {revealed[k.id] ? <EyeOff size={13} /> : <Eye size={13} />}
+                        </button>
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={async () => {
+                            const full =
+                              revealed[k.id] ||
+                              (await api<{ api_key: string }>(`/api/keys/${encodeURIComponent(k.id)}/reveal`, { method: "POST" })).api_key;
+                            copyText(k.id, full, "Key");
+                          }}
+                        >
+                          <Copy size={13} />
+                        </button>
+                        <button className="btn btn-danger btn-sm" onClick={() => handleRevoke(k.id)}>
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-head">
+          <h3>Available Tools ({tools.length})</h3>
+          <p>Exposed automatically to every connected AI client.</p>
+        </div>
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Tool</th>
+                <th>Group</th>
+                <th>Purpose</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tools.map((t) => (
+                <tr key={t.name}>
+                  <td><code>{t.name}</code></td>
+                  <td><span className="pill">{t.group}</span></td>
+                  <td style={{ color: "var(--muted)" }}>{t.purpose}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}

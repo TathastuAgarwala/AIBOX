@@ -1,0 +1,34 @@
+{
+  "name": "aimcp-memory-graph",
+  "version": "1.0.0",
+  "description": "Unified ontology knowledge graph & persistent hypergraph memory MCP server for Gemini, Claude, and other AI tools, backed by Turso (libSQL).",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "main": "dist/index.js",
+  "bin": {
+    "aimcp": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc && npm --prefix web run build",
+    "build:api": "tsc",
+    "build:web": "npm --prefix web run build",
+    "dev:web": "npm --prefix web run dev",
+    "start": "node dist/web.js",
+    "mcp": "node dist/index.js",
+    "web": "node dist/web.js",
+    "init-db": "node dist/init-db.js",
+    "smoke": "node dist/test-smoke.js"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.15.15",
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "dotenv": "^16.5.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "typescript": "^5.8.3"
+  }
+}
