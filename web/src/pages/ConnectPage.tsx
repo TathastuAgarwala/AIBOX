@@ -1,20 +1,147 @@
 import { useMemo, useState } from "react";
-import { Check, Copy, Eye, EyeOff, KeyRound, PlugZap, Trash2 } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, KeyRound, PlugZap, Sparkles, Trash2 } from "lucide-react";
 import type { AgentKey, ToolInfo } from "../types";
 import { api, relativeTime } from "../types";
 
 const SERVER_PATH = "C:/Users/Tathastu/Documents/AIMCP/dist/index.js";
 
-const CLIENTS = [
-  { id: "antigravity", name: "Antigravity", sub: "mcp_config.json", cat: "AI Apps", kind: "json", agent: "antigravity" },
-  { id: "gemini-chat", name: "Google Gemini", sub: "Chat / Gem / Instructions", cat: "AI Apps", kind: "gemini-chat", agent: "gemini" },
-  { id: "claude-code", name: "Claude Code", sub: "CLI · mcp add", cat: "CLI", kind: "cli", agent: "claude-code" },
-  { id: "claude-desktop", name: "Claude Desktop", sub: "claude_desktop_config.json", cat: "AI Apps", kind: "json", agent: "claude" },
-  { id: "gemini-cli", name: "Gemini CLI", sub: "~/.gemini/settings.json", cat: "CLI", kind: "json", agent: "gemini" },
-  { id: "cursor", name: "Cursor", sub: "~/.cursor/mcp.json", cat: "IDEs", kind: "json", agent: "cursor" },
-  { id: "windsurf", name: "Windsurf", sub: "mcp_config.json", cat: "IDEs", kind: "json", agent: "windsurf" },
-  { id: "vscode", name: "VS Code", sub: ".vscode/mcp.json", cat: "IDEs", kind: "vscode", agent: "vscode" },
-  { id: "rest", name: "REST / curl", sub: "Local HTTP API", cat: "API", kind: "rest", agent: "api" },
+interface ClientDef {
+  id: string;
+  name: string;
+  sub: string;
+  cat: string;
+  kind: "json" | "cli" | "vscode" | "gemini-chat" | "rest";
+  agent: string;
+  configPath: string;
+  steps: string[];
+}
+
+const CLIENTS: ClientDef[] = [
+  {
+    id: "antigravity",
+    name: "Antigravity",
+    sub: "mcp_config.json",
+    cat: "AI Apps",
+    kind: "json",
+    agent: "antigravity",
+    configPath: "C:\\Users\\<YOU>\\.gemini\\antigravity\\mcp_config.json",
+    steps: [
+      "Generate or select your Antigravity key in Step 2.",
+      "Either click 'Copy AI Chat Setup Prompt' and paste it into Antigravity chat, OR manually paste the JSON below into your mcp_config.json file.",
+      "Reload / restart Antigravity so the 13 memory tools appear.",
+    ],
+  },
+  {
+    id: "gemini-chat",
+    name: "Google Gemini",
+    sub: "Chat / Gem / Instructions",
+    cat: "AI Apps",
+    kind: "gemini-chat",
+    agent: "gemini",
+    configPath: "Gemini Web → Gems → Instructions",
+    steps: [
+      "Generate a 'gemini' key in Step 2.",
+      "Open Gemini (gemini.google.com) → Explore Gems → New Gem (or Saved Info).",
+      "Paste the instructions below into the Gem so Gemini tags and structures memories for your hub.",
+    ],
+  },
+  {
+    id: "claude-code",
+    name: "Claude Code",
+    sub: "CLI · mcp add",
+    cat: "CLI",
+    kind: "cli",
+    agent: "claude-code",
+    configPath: "Terminal / PowerShell",
+    steps: [
+      "Generate a 'claude-code' key in Step 2.",
+      "Run the command below in your terminal (or paste the AI Chat Setup Prompt into Claude Code).",
+      "Run `claude mcp list` to verify, then `/mcp` inside a session.",
+    ],
+  },
+  {
+    id: "claude-desktop",
+    name: "Claude Desktop",
+    sub: "claude_desktop_config.json",
+    cat: "AI Apps",
+    kind: "json",
+    agent: "claude",
+    configPath: "%APPDATA%\\Claude\\claude_desktop_config.json",
+    steps: [
+      "Generate a 'claude' key in Step 2.",
+      "Open Claude Desktop → Settings → Developer → Edit Config.",
+      "Paste the JSON snippet below, save, and fully restart Claude Desktop.",
+    ],
+  },
+  {
+    id: "gemini-cli",
+    name: "Gemini CLI",
+    sub: "~/.gemini/settings.json",
+    cat: "CLI",
+    kind: "json",
+    agent: "gemini",
+    configPath: "%USERPROFILE%\\.gemini\\settings.json",
+    steps: [
+      "Generate a 'gemini' key in Step 2.",
+      "Open ~/.gemini/settings.json (or paste the AI Chat Setup Prompt into Gemini CLI).",
+      "Add the mcpServers block below and restart Gemini CLI.",
+    ],
+  },
+  {
+    id: "cursor",
+    name: "Cursor",
+    sub: "~/.cursor/mcp.json",
+    cat: "IDEs",
+    kind: "json",
+    agent: "cursor",
+    configPath: "%USERPROFILE%\\.cursor\\mcp.json",
+    steps: [
+      "Generate a 'cursor' key in Step 2.",
+      "Open Cursor → Settings → Tools & MCP → Add Custom MCP (or edit ~/.cursor/mcp.json).",
+      "Paste the JSON below and toggle the server ON.",
+    ],
+  },
+  {
+    id: "windsurf",
+    name: "Windsurf",
+    sub: "mcp_config.json",
+    cat: "IDEs",
+    kind: "json",
+    agent: "windsurf",
+    configPath: "%USERPROFILE%\\.codeium\\windsurf\\mcp_config.json",
+    steps: [
+      "Generate a 'windsurf' key in Step 2.",
+      "Paste the JSON below into Windsurf's MCP config file.",
+      "Click Refresh in Windsurf's MCP panel.",
+    ],
+  },
+  {
+    id: "vscode",
+    name: "VS Code",
+    sub: ".vscode/mcp.json",
+    cat: "IDEs",
+    kind: "vscode",
+    agent: "vscode",
+    configPath: ".vscode/mcp.json",
+    steps: [
+      "Generate a 'vscode' key in Step 2.",
+      "Create or open .vscode/mcp.json in your workspace.",
+      "Paste the JSON below and start the server from the MCP view.",
+    ],
+  },
+  {
+    id: "rest",
+    name: "REST / curl",
+    sub: "HTTP API",
+    cat: "API",
+    kind: "rest",
+    agent: "api",
+    configPath: `${window.location.origin}/api`,
+    steps: [
+      "Generate an 'api' key in Step 2.",
+      "Send POST requests to /api/remember or /api/recall on your live server URL.",
+    ],
+  },
 ];
 
 interface Props {
@@ -43,21 +170,19 @@ export default function ConnectPage({ keys, tools, onChanged, notify }: Props) {
   );
 
   const client = CLIENTS.find((c) => c.id === selectedClient) || CLIENTS[0];
+  const keyVal = activeKey || "amk_your_agent_key";
 
   const snippet = useMemo(() => {
-    const keyVal = activeKey || "amk_your_agent_key";
     if (client.kind === "gemini-chat") {
       return `Gemini Gem / Custom Instructions (AIMCP Memory)
 Agent: gemini
 Key: ${keyVal}
-Local API: http://localhost:3000/api
+Dashboard API: ${window.location.origin}/api
 
 Instructions:
-- When I share preferences, project decisions, or key facts, remind me or format them to save via AIMCP memory.
+- When I share preferences, project decisions, or key facts, structure them clearly so they can be saved to my AIMCP memory.
 - Tag saved items with source_agent: "gemini".
-- When summarizing a chat, structure it so it can be logged in AIMCP Conversations.
-
-Note: For automatic tool calls directly inside Gemini, use Gemini CLI (~/.gemini/settings.json) or Antigravity (mcp_config.json) with the same key above.`;
+- Note: For automatic live tool calls, use Antigravity or Gemini CLI with the same key.`;
     }
     if (client.kind === "cli") {
       return `claude mcp add aimcp-memory -e DEFAULT_AGENT_NAME=${client.agent} -e AIMCP_AGENT_KEY=${keyVal} -- node ${SERVER_PATH}`;
@@ -79,7 +204,7 @@ Note: For automatic tool calls directly inside Gemini, use Gemini CLI (~/.gemini
       );
     }
     if (client.kind === "rest") {
-      return `curl -X POST http://localhost:3000/api/recall \\\n  -H "Content-Type: application/json" \\\n  -H "X-AIMCP-Key: ${keyVal}" \\\n  -d '{"query":"project rules","depth":2}'`;
+      return `curl -X POST ${window.location.origin}/api/recall \\\n  -H "Content-Type: application/json" \\\n  -H "X-AIMCP-Key: ${keyVal}" \\\n  -d '{"query":"project rules","depth":2}'`;
     }
     return JSON.stringify(
       {
@@ -94,9 +219,30 @@ Note: For automatic tool calls directly inside Gemini, use Gemini CLI (~/.gemini
       null,
       2
     );
-  }, [client, activeKey]);
+  }, [client, keyVal]);
 
-  const promptText = `You are connected to my personal AIMCP memory server.\nTag saved memories with source_agent: "${client.agent}".\n\nWorkflow:\n1. Call memory_recall(query, depth=2) before answering project-specific questions.\n2. Save preferences, decisions, and key facts using memory_remember (decay_protected=true for permanent rules).\n3. Use convo_start and convo_log to store important conversations.`;
+  const chatAutoSetupPrompt = useMemo(() => {
+    if (client.kind === "gemini-chat" || client.kind === "rest") {
+      return `Use my personal AIMCP memory hub (key: ${keyVal}, agent: "${client.agent}", endpoint: ${window.location.origin}/api). Recall my saved context when relevant and help me store new decisions, preferences, and conversation summaries.`;
+    }
+    if (client.kind === "cli") {
+      return `Set up my personal AIMCP memory MCP server right now by running this command (or adding it to MCP settings), keeping any existing MCP servers intact:\n\n${snippet}\n\nThen verify the connection with memory_stats.`;
+    }
+    return `Set up my personal AIMCP memory MCP server for ${client.name} right now.
+Add or merge this "aimcp-memory" entry into ${client.configPath} (preserving any existing mcpServers):
+
+${snippet}
+
+Once added, let me know so I can reload ${client.name} and verify memory_stats.`;
+  }, [client, keyVal, snippet]);
+
+  const promptText = `You are connected to my personal AIMCP memory server.
+Tag saved memories with source_agent: "${client.agent}".
+
+Workflow:
+1. Call memory_recall(query, depth=2) before answering project-specific questions.
+2. Save preferences, decisions, and key facts using memory_remember (decay_protected=true for permanent rules).
+3. Use convo_start and convo_log to store important conversations.`;
 
   async function copyText(id: string, text: string, label: string) {
     await navigator.clipboard.writeText(text);
@@ -113,7 +259,7 @@ Note: For automatic tool calls directly inside Gemini, use Gemini CLI (~/.gemini
       });
       setActiveKey(created.api_key);
       setRevealed((prev) => ({ ...prev, [created.id]: created.api_key }));
-      setMintNote({ ok: true, text: `Created key for ${created.agent_name} (${created.key_preview}). Snippet & prompt updated.` });
+      setMintNote({ ok: true, text: `Created key for ${created.agent_name} (${created.key_preview}). Snippet & AI Setup Prompt updated!` });
       await onChanged();
     } catch (err) {
       setMintNote({ ok: false, text: err instanceof Error ? err.message : "Failed to create key" });
@@ -169,11 +315,23 @@ Note: For automatic tool calls directly inside Gemini, use Gemini CLI (~/.gemini
 
   return (
     <div className="page-stack">
+      <div className="card hero">
+        <div>
+          <div className="eyebrow">Easy 1-Minute Setup</div>
+          <h2>Connect any AI tool — or let the AI set itself up</h2>
+          <p>Pick your tool below, generate a key, then either paste the JSON config or copy the AI Chat Setup Prompt.</p>
+        </div>
+        <button className="btn btn-primary" onClick={() => copyText("hero-prompt", chatAutoSetupPrompt, "AI Chat Setup Prompt")}>
+          {copiedId === "hero-prompt" ? <Check size={15} /> : <Sparkles size={15} />}
+          Copy AI Chat Setup Prompt
+        </button>
+      </div>
+
       <div className="card">
         <div className="row-between wrap card-head">
           <div>
             <h3>Step 1 · Choose an AI Client</h3>
-            <p>Select the client you want to connect to your personal memory.</p>
+            <p>Select the tool you want to connect to your personal memory.</p>
           </div>
           <div className="chip-row">
             {["All", "AI Apps", "CLI", "IDEs", "API"].map((c) => (
@@ -203,7 +361,7 @@ Note: For automatic tool calls directly inside Gemini, use Gemini CLI (~/.gemini
       <div className="card">
         <div className="card-head">
           <h3>Step 2 · Create or Paste an Agent Key</h3>
-          <p>Issue a dedicated <code>amk_…</code> key per tool so you can manage or revoke access anytime.</p>
+          <p>Issue a dedicated <code>amk_…</code> key for <strong>{client.name}</strong> (or paste an existing one).</p>
         </div>
         <div className="row wrap">
           <input
@@ -227,22 +385,34 @@ Note: For automatic tool calls directly inside Gemini, use Gemini CLI (~/.gemini
       </div>
 
       <div className="card">
-        <div className="row-between card-head">
+        <div className="row-between wrap card-head">
           <div>
-            <h3>Step 3 · Setup Snippet for {client.name}</h3>
-            <p>Target: <code>{client.sub}</code> · exposes all {tools.length} tools.</p>
+            <h3>Step 3 · How to Set Up {client.name}</h3>
+            <p>Config location: <code>{client.configPath}</code></p>
           </div>
-          <button className="btn btn-secondary btn-sm" onClick={() => copyText("snippet", snippet, "Snippet")}>
-            {copiedId === "snippet" ? <Check size={14} /> : <Copy size={14} />} Copy
-          </button>
+          <div className="row">
+            <button className="btn btn-teal btn-sm" onClick={() => copyText("auto-setup", chatAutoSetupPrompt, "AI Chat Setup Prompt")}>
+              {copiedId === "auto-setup" ? <Check size={14} /> : <Sparkles size={14} />} Copy AI Chat Prompt
+            </button>
+            <button className="btn btn-secondary btn-sm" onClick={() => copyText("snippet", snippet, "Config Snippet")}>
+              {copiedId === "snippet" ? <Check size={14} /> : <Copy size={14} />} Copy Config
+            </button>
+          </div>
         </div>
-        <pre className="code-box">{snippet}</pre>
+
+        <ol className="steps-list">
+          {client.steps.map((s, idx) => (
+            <li key={idx}>{s}</li>
+          ))}
+        </ol>
+
+        <pre className="code-box mt-12">{snippet}</pre>
       </div>
 
       <div className="card">
         <div className="card-head">
           <h3>Step 4 · Test Live Connection</h3>
-          <p>Checks cloud storage latency, tool readiness, and validates your active key.</p>
+          <p>Verifies cloud storage response speed, tool readiness, and your active key.</p>
         </div>
         <div className="row wrap">
           <button className="btn btn-teal" onClick={handleTest} disabled={testState.status === "testing"}>
@@ -257,8 +427,8 @@ Note: For automatic tool calls directly inside Gemini, use Gemini CLI (~/.gemini
       <div className="card">
         <div className="row-between card-head">
           <div>
-            <h3>Step 5 · Agent Instructions</h3>
-            <p>Optional instructions to paste into your client's custom rules.</p>
+            <h3>Step 5 · Optional Memory Behavior Prompt</h3>
+            <p>Paste into your AI's custom instructions so it automatically recalls &amp; saves context.</p>
           </div>
           {activeKey && (
             <button className="btn btn-secondary btn-sm" onClick={() => copyText("prompt", promptText, "Prompt")}>
@@ -276,7 +446,7 @@ Note: For automatic tool calls directly inside Gemini, use Gemini CLI (~/.gemini
       <div className="card">
         <div className="card-head">
           <h3>Active Agent Keys</h3>
-          <p>Manage keys connected to your personal memory hub.</p>
+          <p>Click Copy or Reveal to reuse any existing key in Step 2.</p>
         </div>
         <div className="table-wrap">
           <table className="data-table">
@@ -303,21 +473,23 @@ Note: For automatic tool calls directly inside Gemini, use Gemini CLI (~/.gemini
                     <td style={{ color: "var(--muted)" }}>{relativeTime(k.last_used_at)}</td>
                     <td className="text-right">
                       <div className="row" style={{ justifyContent: "flex-end" }}>
-                        <button className="btn btn-secondary btn-sm" onClick={() => handleToggleReveal(k.id)}>
+                        <button className="btn btn-secondary btn-sm" onClick={() => handleToggleReveal(k.id)} title="Reveal / Hide">
                           {revealed[k.id] ? <EyeOff size={13} /> : <Eye size={13} />}
                         </button>
                         <button
                           className="btn btn-secondary btn-sm"
+                          title="Copy & Use in Step 2"
                           onClick={async () => {
                             const full =
                               revealed[k.id] ||
                               (await api<{ api_key: string }>(`/api/keys/${encodeURIComponent(k.id)}/reveal`, { method: "POST" })).api_key;
+                            setActiveKey(full);
                             copyText(k.id, full, "Key");
                           }}
                         >
                           <Copy size={13} />
                         </button>
-                        <button className="btn btn-danger btn-sm" onClick={() => handleRevoke(k.id)}>
+                        <button className="btn btn-danger btn-sm" onClick={() => handleRevoke(k.id)} title="Revoke">
                           <Trash2 size={13} />
                         </button>
                       </div>

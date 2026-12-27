@@ -352,6 +352,36 @@ code {
 .inspector-foot { padding: 10px 14px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; }
 .edge-chip { padding: 6px 8px; border-radius: 7px; background: var(--surface-alt); border: 1px solid var(--border); font-size: 12px; display: flex; flex-direction: column; }
 
+.zoom-controls {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  gap: 6px;
+  z-index: 6;
+}
+
+.graph-tooltip {
+  position: absolute;
+  max-width: 240px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 11px;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  z-index: 12;
+}
+
+.steps-list {
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text);
+}
+
 /* Connect & Keys */
 .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {
