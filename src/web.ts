@@ -29,6 +29,7 @@ import {
   getConversation,
   listConversations,
 } from "./conversations.js";
+import { handleOAuthOrMcpRequest } from "./mcp-http.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, "..", "web", "dist");
@@ -195,6 +196,10 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
+    if (await handleOAuthOrMcpRequest(req, res, url)) {
+      return;
+    }
+
     if (pathname === "/api/health" && method === "GET") {
       return sendJson(res, 200, { ok: true, service: "aimcp-web", db_configured: Boolean(process.env.TURSO_DATABASE_URL) });
     }

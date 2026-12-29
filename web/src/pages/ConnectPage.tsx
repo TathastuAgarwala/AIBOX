@@ -34,15 +34,15 @@ const CLIENTS: ClientDef[] = [
   {
     id: "gemini-chat",
     name: "Google Gemini",
-    sub: "Chat / Gem / Instructions",
+    sub: "Connected Apps · Custom MCP",
     cat: "AI Apps",
     kind: "gemini-chat",
     agent: "gemini",
-    configPath: "Gemini Web → Gems → Instructions",
+    configPath: "Gemini → Connected Apps → Connect to an MCP server",
     steps: [
-      "Generate a 'gemini' key in Step 2.",
-      "Open Gemini (gemini.google.com) → Explore Gems → New Gem (or Saved Info).",
-      "Paste the instructions below into the Gem so Gemini tags and structures memories for your hub.",
+      "Generate a 'gemini' key in Step 2 (it auto-fills every field below).",
+      "Open Gemini → Connected Apps → Connect to an MCP server.",
+      "Copy each field from the table below, then paste the Authorize Popup Token and click Approve Access.",
     ],
   },
   {
@@ -171,18 +171,24 @@ export default function ConnectPage({ keys, tools, onChanged, notify }: Props) {
 
   const client = CLIENTS.find((c) => c.id === selectedClient) || CLIENTS[0];
   const keyVal = activeKey || "amk_your_agent_key";
+  const mcpUrl = `${window.location.origin}/mcp`;
+
+  const geminiFields = useMemo(
+    () => [
+      { id: "f-url", label: "MCP Server URL", value: mcpUrl },
+      { id: "f-cid", label: "Client ID", value: "aimcp" },
+      { id: "f-csec", label: "Client secret", value: "aimcp-secret" },
+      { id: "f-tok", label: "Authorize Popup Token", value: keyVal },
+    ],
+    [mcpUrl, keyVal]
+  );
 
   const snippet = useMemo(() => {
     if (client.kind === "gemini-chat") {
-      return `Gemini Gem / Custom Instructions (AIMCP Memory)
-Agent: gemini
-Key: ${keyVal}
-Dashboard API: ${window.location.origin}/api
-
-Instructions:
-- When I share preferences, project decisions, or key facts, structure them clearly so they can be saved to my AIMCP memory.
-- Tag saved items with source_agent: "gemini".
-- Note: For automatic live tool calls, use Antigravity or Gemini CLI with the same key.`;
+      return `MCP Server URL: ${mcpUrl}
+Client ID:      aimcp
+Client secret:  aimcp-secret
+Authorize Popup: Paste ${keyVal} and click Approve Access`;
     }
     if (client.kind === "cli") {
       return `claude mcp add aimcp-memory -e DEFAULT_AGENT_NAME=${client.agent} -e AIMCP_AGENT_KEY=${keyVal} -- node ${SERVER_PATH}`;
@@ -406,7 +412,42 @@ Workflow:
           ))}
         </ol>
 
+        {client.kind === "gemini-chat" && (
+          <div className="table-wrap mt-12">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Dialog Field</th>
+                  <th>Exact Value to Enter</th>
+                  <th className="text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {geminiFields.map((f) => (
+                  <tr key={f.id}>
+                    <td><strong>{f.label}</strong></td>
+                    <td><code>{f.value}</code></td>
+                    <td className="text-right">
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => copyText(f.id, f.value, f.label)}
+                      >
+                        {copiedId === f.id ? <Check size={13} /> : <Copy size={13} />} Copy
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
         <pre className="code-box mt-12">{snippet}</pre>
+        {client.kind === "gemini-chat" && (
+          <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 8 }}>
+            Gemini auto-discovers <code>/.well-known/oauth-protected-resource</code> and opens <code>/oauth/authorize</code> for your <code>amk_…</code> key.
+          </p>
+        )}
       </div>
 
       <div className="card">
