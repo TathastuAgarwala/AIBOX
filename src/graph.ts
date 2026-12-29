@@ -363,11 +363,40 @@ export async function remember(input: RememberInput, client: Client = getDbClien
     createdNodes.push(node);
   }
 
+  // If a memory was saved without explicit entities or relations, create a node from its label/text
+  // so it always shows up in the Graph Explorer.
+  if (createdNodes.length === 0 && (input.relations || []).length === 0 && input.text.trim()) {
+    const cleanText = input.text.trim();
+    const autoName = input.label?.trim() || (cleanText.length > 40 ? `${cleanText.slice(0, 38).trim()}…` : cleanText);
+    const autoNode = await upsertNode(
+      client,
+      { name: autoName, type: "Fact", summary: cleanText },
+      sourceAgent,
+      importance,
+      decayProtected
+    );
+    nodeMap.set(normalizeName(autoNode.name), autoNode);
+    createdNodes.push(autoNode);
+  }
+
+  async function findExistingNodeByName(name: string): Promise<GraphNode | null> {
+    const res = await client.execute({
+      sql: `SELECT * FROM nodes WHERE normalized_name = ? ORDER BY importance DESC, updated_at DESC LIMIT 1`,
+      args: [normalizeName(name)],
+    });
+    if (res.rows.length === 0) return null;
+    return mapNodeRow(res.rows[0] as unknown as Record<string, unknown>);
+  }
+
   const createdEdges: GraphEdge[] = [];
   for (const rel of input.relations || []) {
     if (!rel.source?.trim() || !rel.target?.trim() || !rel.relation?.trim()) continue;
 
     let srcNode = nodeMap.get(normalizeName(rel.source));
+    if (!srcNode && !rel.source_type?.trim()) {
+      srcNode = (await findExistingNodeByName(rel.source)) ?? undefined;
+      if (srcNode) nodeMap.set(normalizeName(srcNode.name), srcNode);
+    }
     if (!srcNode) {
       srcNode = await upsertNode(
         client,
@@ -381,6 +410,10 @@ export async function remember(input: RememberInput, client: Client = getDbClien
     }
 
     let dstNode = nodeMap.get(normalizeName(rel.target));
+    if (!dstNode && !rel.target_type?.trim()) {
+      dstNode = (await findExistingNodeByName(rel.target)) ?? undefined;
+      if (dstNode) nodeMap.set(normalizeName(dstNode.name), dstNode);
+    }
     if (!dstNode) {
       dstNode = await upsertNode(
         client,
